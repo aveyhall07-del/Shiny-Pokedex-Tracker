@@ -30,7 +30,21 @@
       color: #f1f5f9;
       min-height: 100vh;
     }
-
+  .game-picker { position: relative; display: inline-block; }
+  .game-menu {
+    display: none;
+    position: absolute;
+    z-index: 20;
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    padding: 8px;
+    min-width: 190px;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .game-menu.open { display: block; }
+  .game-option { display: flex; align-items: center; gap: 8px; padding: 4px 2px; cursor: pointer; }
     /* Shiny card glow effect */
     .shiny-card {
       border-color: rgba(250, 204, 21, 0.55) !important;
