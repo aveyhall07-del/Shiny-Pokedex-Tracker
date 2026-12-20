@@ -1,0 +1,1224 @@
+```html
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shiny Pokédex Tracker — 1,025 National Dex</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            slate: {
+              850: '#151e32',
+              950: '#090e1a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background: radial-gradient(circle at top left, #172038 0%, #090e1a 45%, #070b14 100%);
+      color: #f1f5f9;
+      min-height: 100vh;
+    }
+
+    /* Shiny card glow effect */
+    .shiny-card {
+      border-color: rgba(250, 204, 21, 0.55) !important;
+      box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.25), 0 8px 28px -6px rgba(250, 204, 21, 0.22);
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.92), rgba(45, 36, 18, 0.55)) !important;
+    }
+
+    /* Shiny locked card subtle dim */
+    .locked-card {
+      border-color: rgba(244, 63, 94, 0.35) !important;
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(40, 16, 24, 0.45)) !important;
+    }
+
+    @keyframes sparklePulse {
+      0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.9; }
+      50% { transform: scale(1.18) rotate(12deg); opacity: 1; }
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Sprite rendering */
+    .poke-sprite {
+      transition: transform 0.22s ease, filter 0.22s ease;
+    }
+    .group:hover .poke-sprite {
+      transform: translateY(-4px) scale(1.06);
+    }
+
+    /* Modal animation */
+    .modal-backdrop {
+      backdrop-filter: blur(8px);
+      animation: fadeIn 0.16s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-400/30 selection:text-amber-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Poké Ball SVG Icon -->
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400/20 to-rose-500/20 border border-amber-400/40 flex items-center justify-center shadow-inner">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="10" stroke="#facc15" stroke-width="2"/>
+            <path d="M2 12H8.5M15.5 12H22" stroke="#facc15" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="12" cy="12" r="3.2" stroke="#facc15" stroke-width="2" fill="#0f172a"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight flex items-center gap-2">
+            Shiny Pokédex <span class="text-amber-400">Tracker</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+              Gen 1–9
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400">All 1,025 Pokémon • Auto-saved locally</p>
+        </div>
+      </div>
+
+      <!-- Data Backup Controls -->
+      <div class="flex items-center gap-2">
+        <button id="btn-export" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition flex items-center gap-1.5" title="Export progress to JSON">
+          <span>↓</span> Export
+        </button>
+        <label class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition flex items-center gap-1.5 cursor-pointer" title="Import progress from JSON">
+          <span>↑</span> Import
+          <input id="input-import" type="file" accept="application/json" class="hidden" />
+        </label>
+        <button id="btn-clear-data" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 transition" title="Reset all saved data">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Overall & Regional Progress Summary Panel -->
+    <section class="rounded-2xl bg-slate-900/75 border border-slate-800 p-4 sm:p-5 shadow-xl space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex-1">
+          <div class="flex items-baseline justify-between mb-1.5">
+            <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+              <span class="text-amber-400">✨</span> Overall Shiny Living Dex
+            </h2>
+            <span id="overall-progress-text" class="text-xs sm:text-sm font-bold text-amber-300">
+              0 / 1,025 • 0.0%
+            </span>
+          </div>
+          <div class="w-full h-3.5 rounded-full bg-slate-800 overflow-hidden border border-slate-700/60 p-0.5">
+            <div id="overall-progress-bar" class="h-full rounded-full bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-300 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Quick Stat Badges -->
+        <div class="grid grid-cols-3 gap-2 sm:gap-3 lg:w-auto">
+          <div class="rounded-xl bg-slate-800/70 border border-slate-700/60 px-3 py-2 text-center">
+            <div id="stat-shinies" class="text-base sm:text-lg font-extrabold text-amber-400">0</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Shinies</div>
+          </div>
+          <div class="rounded-xl bg-slate-800/70 border border-slate-700/60 px-3 py-2 text-center">
+            <div id="stat-duplicates" class="text-base sm:text-lg font-extrabold text-cyan-400">0</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Duplicates</div>
+          </div>
+          <div class="rounded-xl bg-slate-800/70 border border-slate-700/60 px-3 py-2 text-center">
+            <div id="stat-hunts" class="text-base sm:text-lg font-extrabold text-violet-400">0</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Resets Active</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toggle Regional Bars -->
+      <div>
+        <button id="toggle-regions" class="text-xs font-semibold text-slate-400 hover:text-amber-300 transition flex items-center gap-1.5">
+          <span id="toggle-regions-icon">▾</span> Regional Progress (Click any region to filter)
+        </button>
+        <div id="regional-bars-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-2.5 mt-3">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Search & Filter Bar -->
+    <section class="rounded-2xl bg-slate-900/75 border border-slate-800 p-4 shadow-xl space-y-3">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <!-- Search Input -->
+        <div class="md:col-span-4 relative">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Search by name or # (e.g. Sprigatito, 906)..."
+            class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"
+          />
+        </div>
+
+        <!-- Region Filter -->
+        <div class="md:col-span-2">
+          <select id="filter-region" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-slate-200 focus:outline-none focus:border-amber-400 transition">
+            <option value="all">All Regions (1–1025)</option>
+            <option value="kanto">Gen 1 • Kanto (1–151)</option>
+            <option value="johto">Gen 2 • Johto (152–251)</option>
+            <option value="hoenn">Gen 3 • Hoenn (252–386)</option>
+            <option value="sinnoh">Gen 4 • Sinnoh (387–493)</option>
+            <option value="unova">Gen 5 • Unova (494–649)</option>
+            <option value="kalos">Gen 6 • Kalos (650–721)</option>
+            <option value="alola">Gen 7 • Alola (722–809)</option>
+            <option value="galar">Gen 8 • Galar/Hisui (810–905)</option>
+            <option value="paldea">Gen 9 • Paldea (906–1025)</option>
+          </select>
+        </div>
+
+        <!-- Type Filter -->
+        <div class="md:col-span-2">
+          <select id="filter-type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-slate-200 focus:outline-none focus:border-amber-400 transition">
+            <option value="all">All Types</option>
+          </select>
+        </div>
+
+        <!-- Status Filter -->
+        <div class="md:col-span-2">
+          <select id="filter-status" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-slate-200 focus:outline-none focus:border-amber-400 transition">
+            <option value="all">All Status</option>
+            <option value="shiny">Shiny Caught</option>
+            <option value="missing">Not Caught Yet</option>
+            <option value="locked">🔒 Shiny Locked</option>
+            <option value="duplicates">Has Duplicates</option>
+            <option value="resets">Has Reset Counter</option>
+            <option value="has-game">Has Game Assigned</option>
+          </select>
+        </div>
+
+        <!-- Game Filter -->
+        <div class="md:col-span-2">
+          <select id="filter-game" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-slate-200 focus:outline-none focus:border-amber-400 transition">
+            <option value="all">All Games</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-400">
+        <div id="results-count">Loading all 1,025 Pokémon from PokéAPI...</div>
+        <button id="btn-clear-filters" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          Clear Filters
+        </button>
+      </div>
+    </section>
+
+    <!-- Loading Indicator -->
+    <div id="loading-state" class="flex flex-col items-center justify-center py-20 space-y-4">
+      <div class="w-12 h-12 rounded-full border-4 border-slate-700 border-t-amber-400 animate-spin"></div>
+      <div class="text-sm font-medium text-slate-300">Fetching all 1,025 Pokémon from PokéAPI...</div>
+      <div class="text-xs text-slate-500">This only takes a moment on first load and is cached smoothly.</div>
+    </div>
+
+    <!-- Error Indicator -->
+    <div id="error-state" class="hidden rounded-2xl bg-rose-950/40 border border-rose-500/40 p-6 text-center space-y-3">
+      <div class="text-rose-300 font-semibold">Couldn't load Pokémon data from PokéAPI</div>
+      <p class="text-xs text-rose-200/80">Please check your internet connection and click retry.</p>
+      <button id="btn-retry" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-sm font-semibold transition">
+        Retry Loading
+      </button>
+    </div>
+
+    <!-- Pokémon Grid -->
+    <section id="pokedex-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4"></section>
+
+    <!-- Empty Filtered State -->
+    <div id="empty-state" class="hidden rounded-2xl bg-slate-900/60 border border-slate-800 p-12 text-center space-y-2">
+      <div class="text-3xl">🔍</div>
+      <h3 class="text-base font-semibold text-slate-200">No Pokémon match your filters</h3>
+      <p class="text-xs text-slate-400">Try clearing your search or choosing a different region/filter.</p>
+    </div>
+
+    <!-- Load More / Pagination -->
+    <div id="pagination-bar" class="hidden flex flex-col sm:flex-row items-center justify-center gap-3 pt-4 pb-8">
+      <button id="btn-load-more" class="px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow-lg shadow-amber-400/20 transition">
+        Load More Pokémon
+      </button>
+      <button id="btn-show-all" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition">
+        Show All Remaining
+      </button>
+    </div>
+  </main>
+
+  <!-- Spotlight Slideshow Modal -->
+  <div id="spotlight-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 modal-backdrop flex items-center justify-center p-3 sm:p-6">
+    <div class="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl">
+      <!-- Top Bar -->
+      <div class="sticky top-0 z-10 flex items-center justify-between px-5 py-3.5 bg-slate-900/95 border-b border-slate-800 backdrop-blur">
+        <div class="flex items-center gap-2">
+          <span id="modal-dex-num" class="text-sm font-mono font-bold text-slate-400">#0001</span>
+          <h2 id="modal-name" class="text-xl font-extrabold capitalize">Bulbasaur</h2>
+          <span id="modal-shiny-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/40">✨ SHINY</span>
+        </div>
+        <button id="modal-close" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition">✕</button>
+      </div>
+
+      <!-- Body -->
+      <div class="p-5 sm:p-6 space-y-5">
+        <!-- Sprite Showcase with Normal vs Shiny Toggle -->
+        <div class="relative rounded-2xl bg-slate-950/70 border border-slate-800 p-5 flex flex-col items-center">
+          <div class="flex items-center gap-2 mb-3">
+            <button id="modal-view-normal" class="px-3 py-1 rounded-full text-xs font-semibold border transition">Normal</button>
+            <button id="modal-view-shiny" class="px-3 py-1 rounded-full text-xs font-semibold border transition">✨ Shiny</button>
+          </div>
+          <img id="modal-sprite" src="" alt="" class="w-44 h-44 sm:w-52 sm:h-52 object-contain drop-shadow-[0_12px_24px_rgba(0,0,0,0.65)]" />
+          <div id="modal-types" class="flex flex-wrap items-center justify-center gap-2 mt-3"></div>
+        </div>
+
+        <!-- Interactive Controls -->
+        <div id="modal-controls" class="space-y-4"></div>
+
+        <!-- Notes Field -->
+        <div class="space-y-1.5">
+          <label for="modal-notes" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Hunt Notes (Optional)</label>
+          <textarea
+            id="modal-notes"
+            rows="2"
+            placeholder="e.g. Caught in Luxury Ball, full odds soft reset..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"
+          ></textarea>
+        </div>
+
+        <!-- Slideshow Next / Previous Navigation -->
+        <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+          <button id="modal-prev" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold text-slate-200 transition flex items-center gap-2">
+            ← Previous
+          </button>
+          <span class="text-[11px] text-slate-500 hidden sm:inline">Tip: Use ← / → arrow keys</span>
+          <button id="modal-next" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-semibold text-slate-200 transition flex items-center gap-2">
+            Next →
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * CONFIGURATION & CONSTANTS
+     *************************************************************************/
+    const STORAGE_KEY = 'shiny_pokedex_tracker_v1';
+    const DATA_CACHE_KEY = 'shiny_pokedex_api_cache_v1';
+    const PAGE_SIZE = 60;
+
+    const REGIONS = [
+      { id: 'kanto',  name: 'Kanto',       gen: 'Gen 1', start: 1,   end: 151 },
+      { id: 'johto',  name: 'Johto',       gen: 'Gen 2', start: 152, end: 251 },
+      { id: 'hoenn',  name: 'Hoenn',       gen: 'Gen 3', start: 252, end: 386 },
+      { id: 'sinnoh', name: 'Sinnoh',      gen: 'Gen 4', start: 387, end: 493 },
+      { id: 'unova',  name: 'Unova',       gen: 'Gen 5', start: 494, end: 649 },
+      { id: 'kalos',  name: 'Kalos',       gen: 'Gen 6', start: 650, end: 721 },
+      { id: 'alola',  name: 'Alola',       gen: 'Gen 7', start: 722, end: 809 },
+      { id: 'galar',  name: 'Galar/Hisui', gen: 'Gen 8', start: 810, end: 905 },
+      { id: 'paldea', name: 'Paldea',      gen: 'Gen 9', start: 906, end: 1025 },
+    ];
+
+    const TYPE_COLORS = {
+      normal:   '#A8A77A',
+      fire:     '#EE8130',
+      water:    '#6390F0',
+      electric: '#F7D02C',
+      grass:    '#7AC74C',
+      ice:      '#96D9D6',
+      fighting: '#C22E28',
+      poison:   '#A33EA1',
+      ground:   '#E2BF65',
+      flying:   '#A98FF3',
+      psychic:  '#F95587',
+      bug:      '#A6B91A',
+      rock:     '#B6A136',
+      ghost:    '#735797',
+      dragon:   '#6F35FC',
+      dark:     '#705746',
+      steel:    '#B7B7CE',
+      fairy:    '#D685AD',
+    };
+
+    const PRESET_GAMES = [
+      'Scarlet', 'Violet', 'Legends: Arceus', 'Sword', 'Shield',
+      'Brilliant Diamond', 'Shining Pearl', "Let's Go Pikachu", "Let's Go Eevee",
+      'Ultra Sun', 'Ultra Moon', 'Sun', 'Moon',
+      'Omega Ruby', 'Alpha Sapphire', 'X', 'Y',
+      'Black 2', 'White 2', 'Black', 'White',
+      'HeartGold', 'SoulSilver', 'Platinum', 'Diamond', 'Pearl',
+      'Emerald', 'Ruby', 'Sapphire', 'FireRed', 'LeafGreen',
+      'Pokémon GO', 'Pokémon HOME'
+    ];
+
+    /*************************************************************************
+     * APP STATE
+     *************************************************************************/
+    let allPokemon = [];        // Array of 1025 Pokémon objects
+    let filteredPokemon = [];   // Currently filtered list
+    let visibleCount = PAGE_SIZE;
+    let userData = {};          // { [dexId]: { shiny, resetsEnabled, resets, duplicates, games: [], notes } }
+    let activeModalDexId = null;
+    let modalSpriteMode = 'auto'; // 'normal' | 'shiny'
+
+    /*************************************************************************
+     * HELPERS & STORAGE
+     *************************************************************************/
+    function loadUserData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        userData = raw ? JSON.parse(raw) : {};
+      } catch (err) {
+        userData = {};
+      }
+    }
+
+    function saveUserData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(userData));
+      } catch (err) {
+        showToast('Could not save to browser storage.', 'error');
+      }
+      updateStatsAndProgress();
+      updateGameFilterOptions();
+    }
+
+    function getEntry(id) {
+      if (!userData[id]) {
+        return { shiny: false, locked: false, resetsEnabled: false, resets: 0, duplicates: 0, games: [], notes: '' };
+      }
+      const e = userData[id];
+      return {
+        shiny: Boolean(e.shiny),
+        locked: Boolean(e.locked),
+        resetsEnabled: Boolean(e.resetsEnabled),
+        resets: Number(e.resets) || 0,
+        duplicates: Number(e.duplicates) || 0,
+        games: Array.isArray(e.games) ? e.games : [],
+        notes: typeof e.notes === 'string' ? e.notes : ''
+      };
+    }
+
+    function updateEntry(id, patch) {
+      const current = getEntry(id);
+      const next = { ...current, ...patch };
+      // Clean up empty records to keep localStorage lightweight
+      if (!next.shiny && !next.locked && !next.resetsEnabled && next.resets === 0 && next.duplicates === 0 && next.games.length === 0 && !next.notes.trim()) {
+        delete userData[id];
+      } else {
+        userData[id] = next;
+      }
+      saveUserData();
+    }
+
+    function formatDexNumber(num) {
+      return '#' + String(num).padStart(4, '0');
+    }
+
+    function formatName(slug) {
+      return slug
+        .split('-')
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ')
+        .replace('Nidoran F', 'Nidoran♀')
+        .replace('Nidoran M', 'Nidoran♂')
+        .replace('Mr Mime', 'Mr. Mime')
+        .replace('Mr Rime', 'Mr. Rime')
+        .replace('Mime Jr', 'Mime Jr.')
+        .replace('Ho Oh', 'Ho-Oh')
+        .replace('Porygon Z', 'Porygon-Z')
+        .replace('Jangmo O', 'Jangmo-o')
+        .replace('Hakamo O', 'Hakamo-o')
+        .replace('Kommo O', 'Kommo-o');
+    }
+
+    function getRegionForId(id) {
+      return REGIONS.find(r => id >= r.start && id <= r.end) || REGIONS[0];
+    }
+
+    function getSpriteUrl(id, isShiny) {
+      return isShiny
+        ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${id}.png`
+        : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+    }
+
+    function getFallbackSpriteUrl(id, isShiny) {
+      return isShiny
+        ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${id}.png`
+        : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const color = type === 'error'
+        ? 'bg-rose-600/95 border-rose-400/50 text-white'
+        : 'bg-slate-800/95 border-amber-400/40 text-slate-100';
+      el.className = `px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-xl transition-all duration-300 ${color}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2200);
+    }
+
+    /*************************************************************************
+     * FETCHING ALL 1,025 POKÉMON (REST API with local cache & fallback)
+     *************************************************************************/
+    async function fetchAllPokemon() {
+      const loadingEl = document.getElementById('loading-state');
+      const errorEl = document.getElementById('error-state');
+      loadingEl.classList.remove('hidden');
+      errorEl.classList.add('hidden');
+
+      // Try cached API list first for instant reloads
+      try {
+        const cached = localStorage.getItem(DATA_CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length === 1025) {
+            allPokemon = parsed;
+            loadingEl.classList.add('hidden');
+            onDataReady();
+            return;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        // Primary: fetch full list of 1,025 Pokémon from the standard REST API
+        const res = await fetch('https://pokeapi.co/api/v2/pokemon?limit=1025&offset=0');
+        if (!res.ok) throw new Error('REST list request failed');
+        const json = await res.json();
+        const rawList = json?.results;
+        if (!Array.isArray(rawList) || rawList.length === 0) throw new Error('Empty API result');
+
+        // Build base objects immediately so the app renders right away
+        allPokemon = rawList.map((p, idx) => ({
+          id: idx + 1,
+          name: formatName(p.name),
+          slug: p.name,
+          types: []
+        }));
+
+        // Fetch all 18 type lists in parallel to populate types for all 1,025 Pokémon fast
+        const typeNames = Object.keys(TYPE_COLORS);
+        const typeResponses = await Promise.all(
+          typeNames.map(async (typeName) => {
+            const tRes = await fetch(`https://pokeapi.co/api/v2/type/${typeName}`);
+            if (!tRes.ok) return { typeName, ids: [] };
+            const tJson = await tRes.json();
+            const ids = (tJson.pokemon || [])
+              .map(entry => {
+                const match = entry.pokemon?.url?.match(/\/pokemon\/(\d+)\//);
+                return match ? Number(match[1]) : null;
+              })
+              .filter(id => id && id <= 1025);
+            return { typeName, ids };
+          })
+        );
+
+        typeResponses.forEach(({ typeName, ids }) => {
+          ids.forEach(id => {
+            const mon = allPokemon[id - 1];
+            if (mon && !mon.types.includes(typeName)) {
+              mon.types.push(typeName);
+            }
+          });
+        });
+
+        try {
+          localStorage.setItem(DATA_CACHE_KEY, JSON.stringify(allPokemon));
+        } catch (_) {}
+
+        loadingEl.classList.add('hidden');
+        onDataReady();
+      } catch (err) {
+        console.error('PokéAPI load error:', err);
+        loadingEl.classList.add('hidden');
+        errorEl.classList.remove('hidden');
+      }
+    }
+
+    function onDataReady() {
+      populateTypeFilter();
+      updateGameFilterOptions();
+      updateStatsAndProgress();
+      applyFilters(true);
+    }
+
+    /*************************************************************************
+     * FILTERS & DROPDOWNS
+     *************************************************************************/
+    function populateTypeFilter() {
+      const sel = document.getElementById('filter-type');
+      sel.innerHTML = '<option value="all">All Types</option>';
+      Object.keys(TYPE_COLORS).forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t;
+        opt.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+        sel.appendChild(opt);
+      });
+    }
+
+    function updateGameFilterOptions() {
+      const sel = document.getElementById('filter-game');
+      const current = sel.value || 'all';
+      const usedGames = new Set();
+      Object.values(userData).forEach(entry => {
+        if (Array.isArray(entry.games)) {
+          entry.games.forEach(g => usedGames.add(g));
+        }
+      });
+
+      sel.innerHTML = '<option value="all">All Games</option>';
+      const allGames = Array.from(new Set([...usedGames, ...PRESET_GAMES])).sort();
+      allGames.forEach(g => {
+        const opt = document.createElement('option');
+        opt.value = g;
+        opt.textContent = usedGames.has(g) ? `★ ${g}` : g;
+        sel.appendChild(opt);
+      });
+      if ([...sel.options].some(o => o.value === current)) {
+        sel.value = current;
+      }
+    }
+
+    function applyFilters(resetPagination = false) {
+      if (resetPagination) visibleCount = PAGE_SIZE;
+
+      const search = document.getElementById('search-input').value.trim().toLowerCase();
+      const regionId = document.getElementById('filter-region').value;
+      const type = document.getElementById('filter-type').value;
+      const status = document.getElementById('filter-status').value;
+      const game = document.getElementById('filter-game').value;
+
+      const regionObj = REGIONS.find(r => r.id === regionId);
+
+      filteredPokemon = allPokemon.filter(p => {
+        if (search) {
+          const matchesName = p.name.toLowerCase().includes(search) || p.slug.toLowerCase().includes(search);
+          const matchesNum = String(p.id).includes(search.replace('#', '')) || formatDexNumber(p.id).includes(search);
+          if (!matchesName && !matchesNum) return false;
+        }
+        if (regionObj && (p.id < regionObj.start || p.id > regionObj.end)) return false;
+        if (type !== 'all' && !p.types.includes(type)) return false;
+
+        const e = getEntry(p.id);
+        if (status === 'shiny' && !e.shiny) return false;
+        if (status === 'missing' && e.shiny) return false;
+        if (status === 'locked' && !e.locked) return false;
+        if (status === 'duplicates' && e.duplicates <= 0) return false;
+        if (status === 'resets' && !e.resetsEnabled) return false;
+        if (status === 'has-game' && e.games.length === 0) return false;
+
+        if (game !== 'all' && !e.games.includes(game)) return false;
+
+        return true;
+      });
+
+      renderGrid();
+      updateRegionalActiveHighlight();
+    }
+
+    /*************************************************************************
+     * STATS & PROGRESS BARS
+     *************************************************************************/
+    function updateStatsAndProgress() {
+      let totalShinies = 0;
+      let totalDuplicates = 0;
+      let activeHunts = 0;
+
+      const regionCounts = {};
+      REGIONS.forEach(r => regionCounts[r.id] = 0);
+
+      for (const [idStr, e] of Object.entries(userData)) {
+        const id = Number(idStr);
+        if (e.shiny) {
+          totalShinies++;
+          const r = getRegionForId(id);
+          if (r) regionCounts[r.id]++;
+        }
+        if (e.duplicates > 0) totalDuplicates += Number(e.duplicates);
+        if (e.resetsEnabled) activeHunts++;
+      }
+
+      const pct = ((totalShinies / 1025) * 100).toFixed(1);
+      document.getElementById('overall-progress-text').textContent = `${totalShinies.toLocaleString()} / 1,025 • ${pct}%`;
+      document.getElementById('overall-progress-bar').style.width = `${Math.min(100, pct)}%`;
+      document.getElementById('stat-shinies').textContent = totalShinies.toLocaleString();
+      document.getElementById('stat-duplicates').textContent = totalDuplicates.toLocaleString();
+      document.getElementById('stat-hunts').textContent = activeHunts.toLocaleString();
+
+      // Render Regional Progress Grid
+      const grid = document.getElementById('regional-bars-grid');
+      const selectedRegion = document.getElementById('filter-region').value;
+      grid.innerHTML = REGIONS.map(r => {
+        const total = r.end - r.start + 1;
+        const caught = regionCounts[r.id] || 0;
+        const rPct = ((caught / total) * 100).toFixed(0);
+        const isActive = selectedRegion === r.id;
+        return `
+          <button
+            data-region-btn="${r.id}"
+            class="text-left rounded-xl p-2.5 border transition ${isActive ? 'bg-amber-400/15 border-amber-400/60' : 'bg-slate-800/50 border-slate-700/60 hover:border-slate-600'}"
+          >
+            <div class="flex items-center justify-between text-[11px] font-bold mb-1">
+              <span class="truncate text-slate-200">${r.name}</span>
+              <span class="text-amber-300">${rPct}%</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden mb-1">
+              <div class="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300" style="width: ${rPct}%"></div>
+            </div>
+            <div class="text-[10px] text-slate-400">${caught}/${total}</div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-region-btn]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rid = btn.dataset.regionBtn;
+          const sel = document.getElementById('filter-region');
+          sel.value = sel.value === rid ? 'all' : rid;
+          applyFilters(true);
+        });
+      });
+    }
+
+    function updateRegionalActiveHighlight() {
+      const selectedRegion = document.getElementById('filter-region').value;
+      document.querySelectorAll('[data-region-btn]').forEach(btn => {
+        const isActive = btn.dataset.regionBtn === selectedRegion;
+        btn.className = `text-left rounded-xl p-2.5 border transition ${isActive ? 'bg-amber-400/15 border-amber-400/60' : 'bg-slate-800/50 border-slate-700/60 hover:border-slate-600'}`;
+      });
+    }
+
+    /*************************************************************************
+     * CARD RENDERING
+     *************************************************************************/
+    function renderTypeBadges(types) {
+      return types.map(t => {
+        const color = TYPE_COLORS[t] || '#64748b';
+        return `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider text-white shadow-sm" style="background-color: ${color}; text-shadow: 0 1px 2px rgba(0,0,0,0.35);">${t}</span>`;
+      }).join('');
+    }
+
+    function buildCardHtml(p) {
+      const e = getEntry(p.id);
+      const spriteUrl = getSpriteUrl(p.id, e.shiny);
+      const fallbackUrl = getFallbackSpriteUrl(p.id, e.shiny);
+
+      const gamePills = e.games.map(g => `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          🎮 ${escapeHtml(g)}
+          <button data-action="remove-game" data-id="${p.id}" data-game="${escapeHtml(g)}" class="hover:text-rose-300 ml-0.5" title="Remove game">×</button>
+        </span>
+      `).join('');
+
+      const resetSection = e.resetsEnabled ? `
+        <div class="flex items-center justify-between gap-1 rounded-lg bg-slate-950/80 border border-violet-500/30 px-2 py-1">
+          <div class="flex items-center gap-1 min-w-0">
+            <span class="text-[10px] font-bold text-violet-300 uppercase">Resets:</span>
+            <button data-action="edit-resets" data-id="${p.id}" class="text-xs font-extrabold text-white hover:text-amber-300 underline decoration-dotted" title="Click to type exact count">${e.resets.toLocaleString()}</button>
+          </div>
+          <div class="flex items-center gap-1">
+            <button data-action="reset-delta" data-id="${p.id}" data-delta="-1" class="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">-</button>
+            <button data-action="reset-delta" data-id="${p.id}" data-delta="1" class="px-1.5 h-5 rounded bg-violet-600/80 hover:bg-violet-500 text-[10px] font-bold text-white">+1</button>
+            <button data-action="reset-delta" data-id="${p.id}" data-delta="10" class="px-1.5 h-5 rounded bg-violet-600/50 hover:bg-violet-500 text-[10px] font-bold text-violet-100">+10</button>
+            <button data-action="disable-resets" data-id="${p.id}" class="w-5 h-5 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-xs" title="Remove counter">×</button>
+          </div>
+        </div>
+      ` : '';
+
+      const dupSection = e.duplicates > 0 ? `
+        <div class="flex items-center justify-between gap-1 rounded-lg bg-slate-950/80 border border-cyan-500/30 px-2 py-1">
+          <span class="text-[10px] font-bold text-cyan-300 uppercase">Duplicates: <span class="text-white text-xs">${e.duplicates}</span></span>
+          <div class="flex items-center gap-1">
+            <button data-action="dup-delta" data-id="${p.id}" data-delta="-1" class="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">-</button>
+            <button data-action="dup-delta" data-id="${p.id}" data-delta="1" class="px-1.5 h-5 rounded bg-cyan-600/80 hover:bg-cyan-500 text-[10px] font-bold text-white">+1</button>
+          </div>
+        </div>
+      ` : '';
+
+      return `
+        <article data-card-id="${p.id}" class="group rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5 flex flex-col gap-2.5 transition-all duration-200 hover:border-slate-600 ${e.shiny ? 'shiny-card' : (e.locked ? 'locked-card' : '')}">
+          <!-- Card Header: Dex # + Shiny Checkbox -->
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-mono font-bold text-slate-400">${formatDexNumber(p.id)}</span>
+            <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border transition ${e.locked ? 'cursor-not-allowed bg-slate-900/60 border-rose-500/30 text-slate-500 line-through opacity-75' : (e.shiny ? 'cursor-pointer select-none bg-amber-400/20 border-amber-400/60 text-amber-300' : 'cursor-pointer select-none bg-slate-800/70 border-slate-700 text-slate-400 hover:text-slate-200')}" title="${e.locked ? 'Shiny locked — unlock to mark as shiny' : 'Mark as shiny'}">
+              <input type="checkbox" data-action="toggle-shiny" data-id="${p.id}" ${e.shiny ? 'checked' : ''} ${e.locked ? 'disabled' : ''} class="accent-amber-400 w-3.5 h-3.5 rounded ${e.locked ? 'cursor-not-allowed' : 'cursor-pointer'}" />
+              <span class="text-[11px] font-bold ${e.shiny && !e.locked ? 'shiny-sparkle' : ''}">✨ Shiny</span>
+            </label>
+          </div>
+
+          <!-- Clickable Sprite & Name (Opens Spotlight Modal) -->
+          <button data-action="open-modal" data-id="${p.id}" class="flex flex-col items-center text-center focus:outline-none">
+            <div class="relative w-28 h-28 flex items-center justify-center">
+              ${e.shiny ? '<div class="absolute inset-0 rounded-full bg-amber-400/15 blur-xl pointer-events-none"></div>' : ''}
+              <img
+                src="${spriteUrl}"
+                onerror="this.onerror=null; this.src='${fallbackUrl}';"
+                alt="${escapeHtml(p.name)}"
+                loading="lazy"
+                class="poke-sprite w-24 h-24 object-contain relative z-10"
+              />
+            </div>
+            <h3 class="text-sm font-bold text-slate-100 group-hover:text-amber-300 transition mt-1">${escapeHtml(p.name)}</h3>
+          </button>
+
+          <!-- Type Badges -->
+          <div class="flex flex-wrap items-center justify-center gap-1.5">
+            ${renderTypeBadges(p.types)}
+          </div>
+
+          <!-- Active Game Pills -->
+          ${gamePills ? `<div class="flex flex-wrap gap-1 justify-center">${gamePills}</div>` : ''}
+
+          <!-- Active Optional Trackers -->
+          ${resetSection}
+          ${dupSection}
+
+          <!-- Quick Add Action Row -->
+          <div class="mt-auto pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-1.5">
+            ${!e.resetsEnabled ? `<button data-action="enable-resets" data-id="${p.id}" class="flex-1 min-w-[54px] px-2 py-1.5 rounded-lg bg-slate-800/80 hover:bg-violet-500/20 border border-slate-700/80 hover:border-violet-400/40 text-[10px] font-semibold text-slate-300 hover:text-violet-200 transition">+ Resets</button>` : ''}
+            ${e.duplicates === 0 ? `<button data-action="dup-delta" data-id="${p.id}" data-delta="1" class="flex-1 min-w-[46px] px-2 py-1.5 rounded-lg bg-slate-800/80 hover:bg-cyan-500/20 border border-slate-700/80 hover:border-cyan-400/40 text-[10px] font-semibold text-slate-300 hover:text-cyan-200 transition">+ Dup</button>` : ''}
+            <button data-action="prompt-game" data-id="${p.id}" class="flex-1 min-w-[52px] px-2 py-1.5 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 border border-slate-700/80 hover:border-emerald-400/40 text-[10px] font-semibold text-slate-300 hover:text-emerald-200 transition">+ Game</button>
+            <button data-action="toggle-locked" data-id="${p.id}" class="flex-1 min-w-[54px] px-2 py-1.5 rounded-lg border text-[10px] font-semibold transition ${e.locked ? 'bg-rose-500/20 border-rose-400/50 text-rose-300 hover:bg-rose-500/30' : 'bg-slate-800/80 hover:bg-rose-500/15 border-slate-700/80 hover:border-rose-400/40 text-slate-300 hover:text-rose-200'}" title="${e.locked ? 'Unlock shiny status' : 'Mark as shiny locked'}">
+              ${e.locked ? '🔒 Locked' : 'Lock'}
+            </button>
+          </div>
+        </article>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('pokedex-grid');
+      const emptyEl = document.getElementById('empty-state');
+      const pagBar = document.getElementById('pagination-bar');
+      const countEl = document.getElementById('results-count');
+
+      const total = filteredPokemon.length;
+      const showing = Math.min(visibleCount, total);
+      countEl.textContent = `Showing ${showing.toLocaleString()} of ${total.toLocaleString()} Pokémon`;
+
+      if (total === 0) {
+        grid.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        pagBar.classList.add('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      const slice = filteredPokemon.slice(0, showing);
+      grid.innerHTML = slice.map(buildCardHtml).join('');
+
+      if (showing < total) {
+        pagBar.classList.remove('hidden');
+        document.getElementById('btn-load-more').textContent = `Load More (${(total - showing).toLocaleString()} remaining)`;
+      } else {
+        pagBar.classList.add('hidden');
+      }
+    }
+
+    function rerenderSingleCard(id) {
+      const card = document.querySelector(`[data-card-id="${id}"]`);
+      const p = allPokemon.find(x => x.id === id);
+      if (card && p) {
+        card.outerHTML = buildCardHtml(p);
+      }
+      if (activeModalDexId === id) {
+        renderModalContent(id);
+      }
+    }
+
+    /*************************************************************************
+     * SPOTLIGHT MODAL (SLIDESHOW)
+     *************************************************************************/
+    function openModal(id) {
+      activeModalDexId = id;
+      const e = getEntry(id);
+      modalSpriteMode = e.shiny ? 'shiny' : 'normal';
+      document.getElementById('spotlight-modal').classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+      renderModalContent(id);
+    }
+
+    function closeModal() {
+      activeModalDexId = null;
+      document.getElementById('spotlight-modal').classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+    }
+
+    function renderModalContent(id) {
+      const p = allPokemon.find(x => x.id === id);
+      if (!p) return;
+      const e = getEntry(id);
+      const showShiny = modalSpriteMode === 'shiny';
+
+      document.getElementById('modal-dex-num').textContent = formatDexNumber(p.id);
+      document.getElementById('modal-name').textContent = p.name;
+      document.getElementById('modal-shiny-badge').classList.toggle('hidden', !e.shiny);
+
+      const spriteEl = document.getElementById('modal-sprite');
+      spriteEl.src = getSpriteUrl(p.id, showShiny);
+      spriteEl.onerror = () => { spriteEl.onerror = null; spriteEl.src = getFallbackSpriteUrl(p.id, showShiny); };
+
+      const btnNormal = document.getElementById('modal-view-normal');
+      const btnShiny = document.getElementById('modal-view-shiny');
+      btnNormal.className = `px-3 py-1 rounded-full text-xs font-semibold border transition ${!showShiny ? 'bg-slate-200 text-slate-900 border-white' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-slate-200'}`;
+      btnShiny.className = `px-3 py-1 rounded-full text-xs font-semibold border transition ${showShiny ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-amber-300'}`;
+
+      document.getElementById('modal-types').innerHTML = renderTypeBadges(p.types);
+      document.getElementById('modal-notes').value = e.notes;
+
+      const gameOptionsHtml = PRESET_GAMES.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+      const gamePillsHtml = e.games.map(g => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          🎮 ${escapeHtml(g)}
+          <button data-action="remove-game" data-id="${p.id}" data-game="${escapeHtml(g)}" class="hover:text-rose-300">×</button>
+        </span>
+      `).join('');
+
+      document.getElementById('modal-controls').innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <!-- Shiny Toggle -->
+          <label class="flex items-center justify-between p-3 rounded-xl border transition ${e.locked ? 'cursor-not-allowed bg-slate-950/40 border-rose-500/30 opacity-65' : (e.shiny ? 'cursor-pointer bg-amber-400/15 border-amber-400/60' : 'cursor-pointer bg-slate-950/60 border-slate-800 hover:border-slate-700')}">
+            <span class="text-sm font-bold ${e.locked ? 'text-slate-500 line-through' : (e.shiny ? 'text-amber-300' : 'text-slate-200')}">✨ Mark as Shiny</span>
+            <input type="checkbox" data-action="toggle-shiny" data-id="${p.id}" ${e.shiny ? 'checked' : ''} ${e.locked ? 'disabled' : ''} class="accent-amber-400 w-5 h-5 ${e.locked ? 'cursor-not-allowed' : 'cursor-pointer'}" />
+          </label>
+
+          <!-- Shiny Locked Toggle -->
+          <button data-action="toggle-locked" data-id="${p.id}" class="flex items-center justify-between p-3 rounded-xl border text-sm font-bold transition ${e.locked ? 'bg-rose-500/20 border-rose-400/60 text-rose-300' : 'bg-slate-950/60 border-slate-800 hover:border-rose-400/40 text-slate-200'}">
+            <span>${e.locked ? '🔒 Shiny Locked' : '🔓 Not Locked'}</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${e.locked ? 'bg-rose-500/30 text-rose-200' : 'bg-slate-800 text-slate-400'}">${e.locked ? 'On' : 'Off'}</span>
+          </button>
+
+          <!-- Duplicates Counter -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+            <span class="text-sm font-bold text-cyan-300">Duplicates: <span class="text-white">${e.duplicates}</span></span>
+            <div class="flex items-center gap-1.5">
+              <button data-action="dup-delta" data-id="${p.id}" data-delta="-1" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-slate-200">-</button>
+              <button data-action="dup-delta" data-id="${p.id}" data-delta="1" class="w-7 h-7 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-bold text-white">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reset Counter Control -->
+        <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-bold text-violet-300">Reset Counter:</span>
+            ${e.resetsEnabled
+              ? `<button data-action="edit-resets" data-id="${p.id}" class="text-base font-extrabold text-white underline decoration-dotted hover:text-amber-300">${e.resets.toLocaleString()}</button>`
+              : `<span class="text-xs text-slate-500">Off</span>`
+            }
+          </div>
+          <div class="flex items-center gap-1.5">
+            ${e.resetsEnabled ? `
+              <button data-action="reset-delta" data-id="${p.id}" data-delta="-1" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">-1</button>
+              <button data-action="reset-delta" data-id="${p.id}" data-delta="1" class="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-bold text-white">+1</button>
+              <button data-action="reset-delta" data-id="${p.id}" data-delta="10" class="px-2.5 py-1 rounded-lg bg-violet-600/60 hover:bg-violet-500 text-xs font-bold text-white">+10</button>
+              <button data-action="disable-resets" data-id="${p.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-xs font-bold text-rose-300">Remove</button>
+            ` : `
+              <button data-action="enable-resets" data-id="${p.id}" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-bold text-white">+ Add Reset Counter</button>
+            `}
+          </div>
+        </div>
+
+        <!-- Add Game Selector -->
+        <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="modal-game-select" class="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-emerald-400">
+              <option value="">Choose a game...</option>
+              ${gameOptionsHtml}
+            </select>
+            <button data-action="modal-add-selected-game" data-id="${p.id}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Add</button>
+            <button data-action="prompt-game" data-id="${p.id}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">Custom...</button>
+          </div>
+          ${gamePillsHtml ? `<div class="flex flex-wrap gap-1.5">${gamePillsHtml}</div>` : `<div class="text-xs text-slate-500">No game assigned yet.</div>`}
+        </div>
+      `;
+    }
+
+    function navigateModal(direction) {
+      if (activeModalDexId === null) return;
+      const list = filteredPokemon.length > 0 ? filteredPokemon : allPokemon;
+      const idx = list.findIndex(p => p.id === activeModalDexId);
+      if (idx === -1) return;
+      const nextIdx = (idx + direction + list.length) % list.length;
+      openModal(list[nextIdx].id);
+    }
+
+    /*************************************************************************
+     * GLOBAL EVENT DELEGATION (Cards & Modal)
+     *************************************************************************/
+    function handleActionClick(event) {
+      const target = event.target.closest('[data-action]');
+      if (!target) return;
+
+      const action = target.dataset.action;
+      const id = Number(target.dataset.id);
+      if (!id) return;
+
+      const e = getEntry(id);
+
+      if (action === 'toggle-shiny') {
+        if (e.locked) return;
+        const checked = target.checked;
+        updateEntry(id, { shiny: checked });
+        if (activeModalDexId === id) modalSpriteMode = checked ? 'shiny' : 'normal';
+        rerenderSingleCard(id);
+        return;
+      }
+
+      if (action === 'toggle-locked') {
+        const nextLocked = !e.locked;
+        // If locking a Pokémon, automatically uncheck shiny so it stays crossed out cleanly
+        updateEntry(id, { locked: nextLocked, ...(nextLocked ? { shiny: false } : {}) });
+        if (activeModalDexId === id && nextLocked) modalSpriteMode = 'normal';
+        rerenderSingleCard(id);
+        const pName = allPokemon.find(x => x.id === id)?.name || '';
+        showToast(nextLocked ? `${pName} marked as shiny locked` : `${pName} unlocked`);
+        return;
+      }
+
+      if (action === 'open-modal') {
+        openModal(id);
+        return;
+      }
+
+      if (action === 'enable-resets') {
+        updateEntry(id, { resetsEnabled: true });
+        rerenderSingleCard(id);
+        return;
+      }
+
+      if (action === 'disable-resets') {
+        updateEntry(id, { resetsEnabled: false, resets: 0 });
+        rerenderSingleCard(id);
+        return;
+      }
+
+      if (action === 'reset-delta') {
+        const delta = Number(target.dataset.delta);
+        updateEntry(id, { resetsEnabled: true, resets: Math.max(0, e.resets + delta) });
+        rerenderSingleCard(id);
+        return;
+      }
+
+      if (action === 'edit-resets') {
+        const input = prompt(`Set reset count for ${allPokemon.find(x => x.id === id)?.name}:`, String(e.resets));
+        if (input === null) return;
+        const val = parseInt(input.replace(/,/g, ''), 10);
+        if (!isNaN(val) && val >= 0) {
+          updateEntry(id, { resetsEnabled: true, resets: val });
+          rerenderSingleCard(id);
+        }
+        return;
+      }
+
+      if (action === 'dup-delta') {
+        const delta = Number(target.dataset.delta);
+        updateEntry(id, { duplicates: Math.max(0, e.duplicates + delta) });
+        rerenderSingleCard(id);
+        return;
+      }
+
+      if (action === 'prompt-game') {
+        const pName = allPokemon.find(x => x.id === id)?.name || '';
+        const game = prompt(`Enter the game you caught ${pName} in (e.g. Violet, Legends: Arceus, Emerald, Pokémon GO):`);
+        if (game && game.trim()) {
+          const gClean = game.trim();
+          const nextGames = Array.from(new Set([...e.games, gClean]));
+          updateEntry(id, { games: nextGames });
+          rerenderSingleCard(id);
+          showToast(`Added "${gClean}" to ${pName}`);
+        }
+        return;
+      }
+
+      if (action === 'modal-add-selected-game') {
+        const sel = document.getElementById('modal-game-select');
+        const gClean = sel?.value?.trim();
+        if (!gClean) return;
+        const nextGames = Array.from(new Set([...e.games, gClean]));
+        updateEntry(id, { games: nextGames });
+        rerenderSingleCard(id);
+        return;
+      }
+
+      if (action === 'remove-game') {
+        const gToRemove = target.dataset.game;
+        const nextGames = e.games.filter(g => g !== gToRemove);
+        updateEntry(id, { games: nextGames });
+        rerenderSingleCard(id);
+        return;
+      }
+    }
+
+    /*************************************************************************
+     * INITIALIZATION & LISTENERS
+     *************************************************************************/
+    document.addEventListener('DOMContentLoaded', () => {
+      loadUserData();
+
+      // Delegate all card & modal button actions
+      document.getElementById('pokedex-grid').addEventListener('click', handleActionClick);
+      document.getElementById('pokedex-grid').addEventListener('change', (ev) => {
+        if (ev.target.dataset.action === 'toggle-shiny') handleActionClick(ev);
+      });
+      document.getElementById('modal-controls').addEventListener('click', handleActionClick);
+      document.getElementById('modal-controls').addEventListener('change', (ev) => {
+        if (ev.target.dataset.action === 'toggle-shiny') handleActionClick(ev);
+      });
+
+      // Filters
+      document.getElementById('search-input').addEventListener('input', () => applyFilters(true));
+      document.getElementById('filter-region').addEventListener('change', () => applyFilters(true));
+      document.getElementById('filter-type').addEventListener('change', () => applyFilters(true));
+      document.getElementById('filter-status').addEventListener('change', () => applyFilters(true));
+      document.getElementById('filter-game').addEventListener('change', () => applyFilters(true));
+
+      document.getElementById('btn-clear-filters').addEventListener('click', () => {
+        document.getElementById('search-input').value = '';
+        document.getElementById('filter-region').value = 'all';
+        document.getElementById('filter-type').value = 'all';
+        document.getElementById('filter-status').value = 'all';
+        document.getElementById('filter-game').value = 'all';
+        applyFilters(true);
+      });
+
+      // Pagination
+      document.getElementById('btn-load-more').addEventListener('click', () => {
+        visibleCount += PAGE_SIZE;
+        renderGrid();
+      });
+      document.getElementById('btn-show-all').addEventListener('click', () => {
+        visibleCount = filteredPokemon.length;
+        renderGrid();
+      });
+
+      // Toggle Regional Progress Bars
+      document.getElementById('toggle-regions').addEventListener('click', () => {
+        const grid = document.getElementById('regional-bars-grid');
+        const icon = document.getElementById('toggle-regions-icon');
+        grid.classList.toggle('hidden');
+        icon.textContent = grid.classList.contains('hidden') ? '▸' : '▾';
+      });
+
+      // Modal Controls
+      document.getElementById('modal-close').addEventListener('click', closeModal);
+      document.getElementById('spotlight-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'spotlight-modal') closeModal();
+      });
+      document.getElementById('modal-prev').addEventListener('click', () => navigateModal(-1));
+      document.getElementById('modal-next').addEventListener('click', () => navigateModal(1));
+      document.getElementById('modal-view-normal').addEventListener('click', () => {
+        modalSpriteMode = 'normal';
+        if (activeModalDexId) renderModalContent(activeModalDexId);
+      });
+      document.getElementById('modal-view-shiny').addEventListener('click', () => {
+        modalSpriteMode = 'shiny';
+        if (activeModalDexId) renderModalContent(activeModalDexId);
+      });
+      document.getElementById('modal-notes').addEventListener('input', (e) => {
+        if (activeModalDexId !== null) {
+          updateEntry(activeModalDexId, { notes: e.target.value });
+        }
+      });
+
+      // Keyboard navigation for Spotlight modal
+      document.addEventListener('keydown', (e) => {
+        if (activeModalDexId === null) return;
+        if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+        if (e.key === 'Escape') closeModal();
+        if (e.key === 'ArrowRight') navigateModal(1);
+        if (e.key === 'ArrowLeft') navigateModal(-1);
+      });
+
+      // Export / Import / Reset Data
+      document.getElementById('btn-export').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(userData, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `shiny-pokedex-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Backup exported!');
+      });
+
+      document.getElementById('input-import').addEventListener('change', (ev) => {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+              throw new Error('Invalid format');
+            }
+            userData = parsed;
+            saveUserData();
+            applyFilters(false);
+            showToast('Progress imported successfully!');
+          } catch (err) {
+            showToast('Invalid JSON backup file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        ev.target.value = '';
+      });
+
+      document.getElementById('btn-clear-data').addEventListener('click', () => {
+        if (confirm('Are you sure you want to reset ALL your shiny progress, reset counters, duplicates, and notes?')) {
+          userData = {};
+          saveUserData();
+          applyFilters(false);
+          showToast('All saved data cleared.');
+        }
+      });
+
+      document.getElementById('btn-retry').addEventListener('click', fetchAllPokemon);
+
+      // Start loading all 1,025 Pokémon
+      fetchAllPokemon();
+    });
+  </script>
+</body>
+</html>
+```
