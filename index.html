@@ -431,6 +431,7 @@
         locked: Boolean(e.locked),
         resetsEnabled: Boolean(e.resetsEnabled),
         resets: Number(e.resets) || 0,
+        fails: Number(e.fails) || 0,
         duplicates: Number(e.duplicates) || 0,
         games: Array.isArray(e.games) ? e.games : [],
         notes: typeof e.notes === 'string' ? e.notes : ''
