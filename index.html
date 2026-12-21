@@ -772,6 +772,14 @@
       ` : '';
 
       const dupSection = e.duplicates > 0 ? `
+      const failSection = e.fails > 0 ? `
+  <div class="flex items-center justify-between gap-1 rounded-lg bg-slate-950/80 border border-amber-500/30 px-2 py-1">
+    <span class="text-[10px] font-bold text-amber-300 uppercase">Fails: <span class="text-white text-xs">${e.fails}</span></span>
+    <div class="flex items-center gap-1">
+      <button data-action="fail-delta" data-id="${p.id}" data-delta="-1" class="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">-</button>
+      <button data-action="fail-delta" data-id="${p.id}" data-delta="1" class="px-1.5 h-5 rounded bg-amber-600/80 hover:bg-amber-500 text-[10px] font-bold text-white">+1</button>
+    </div>
+  </div>
         <div class="flex items-center justify-between gap-1 rounded-lg bg-slate-950/80 border border-cyan-500/30 px-2 py-1">
           <span class="text-[10px] font-bold text-cyan-300 uppercase">Duplicates: <span class="text-white text-xs">${e.duplicates}</span></span>
           <div class="flex items-center gap-1">
