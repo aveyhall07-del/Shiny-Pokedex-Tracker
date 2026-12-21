@@ -442,7 +442,7 @@
       const current = getEntry(id);
       const next = { ...current, ...patch };
       // Clean up empty records to keep localStorage lightweight
-      if (!next.shiny && !next.locked && !next.resetsEnabled && next.resets === 0 && next.duplicates === 0 && next.games.length === 0 && !next.notes.trim()) {
+      if (!next.shiny && !next.locked && !next.resetsEnabled && next.resets === 0 && next.duplicates === 0 && next.games.length === 0 && !next.notes.trim && !next.fails === 0 &&()) {
         delete userData[id];
       } else {
         userData[id] = next;
