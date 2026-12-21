@@ -1081,7 +1081,12 @@
         rerenderSingleCard(id);
         return;
       }
-
+if (action === 'fail-delta') {
+        const delta = Number(target.dataset.delta);
+        updateEntry(id, { fails: Math.max(0, e.fails + delta) });
+        rerenderSingleCard(id);
+        return;
+      }
       if (action === 'prompt-game') {
         const pName = allPokemon.find(x => x.id === id)?.name || '';
         const game = prompt(`Enter the game you caught ${pName} in (e.g. Violet, Legends: Arceus, Emerald, Pokémon GO):`);
